@@ -1087,6 +1087,26 @@ describe.skipIf(!url)("banco de dados", () => {
     await db.query("delete from ml_accounts where id = $1", [acc.id]);
   });
 
+  it("vínculo com anúncio: só anúncio do próprio dono, e pode ser desfeito", async () => {
+    const prod = await catalog.createProduct(A, { sku: "VN-1", name: "Quadro", description: "Madeira", price: 80, cost: 30 });
+    await db.query(
+      `insert into items (id, account_id, title, price, available_quantity, sold_quantity, status) values ('MLB-VN1', $1, 'Quadro', 80, 1, 0, 'active')`,
+      [accA],
+    );
+    await catalog.setProductLink(A, prod, "mercadolivre", null); // desvincular sem anúncio é permitido
+    await expect(catalog.setProductLink(B, prod, "mercadolivre", "MLB-VN1")).rejects.toThrow(/não encontrado/);
+    await expect(catalog.setProductLink(A, prod, "mercadolivre", "MLB-OUTRO")).rejects.toThrow(/não encontrado/);
+    expect((await catalog.productOf(A, prod))?.ml_item_id ?? null).toBeNull();
+    await catalog.setProductLink(A, prod, "mercadolivre", "MLB-VN1");
+    expect((await catalog.productOf(A, prod))?.ml_item_id).toBe("MLB-VN1");
+    expect((await catalog.linkableItems(A, "mercadolivre")).map((i) => i.id)).toContain("MLB-VN1");
+    expect((await catalog.linkableItems(B, "mercadolivre")).map((i) => i.id)).not.toContain("MLB-VN1");
+    await catalog.setProductLink(A, prod, "mercadolivre", null);
+    expect((await catalog.productOf(A, prod))?.ml_item_id ?? null).toBeNull();
+    await db.query("delete from items where id = 'MLB-VN1'");
+    await db.query("delete from catalog_products where id = $1", [prod]);
+  });
+
   it("fotos de produto: só o dono envia e lista; o endereço público devolve a foto sem dados do dono", async () => {
     const id = await catalog.createProduct(A, { sku: null, name: "Vaso", description: "Barro", price: null, cost: null });
     const img = await images.addImage(A, id, "image/png", Buffer.from("png-bytes"));

@@ -194,3 +194,21 @@ export async function bulkProductsAction(formData: FormData) {
     : "";
   back(`${result.done} produto(s) atualizado(s).${failures}`.slice(0, 500));
 }
+
+/** Vincula o produto a um anúncio da loja (ou desvincula, sem anúncio escolhido). */
+export async function linkProductAction(formData: FormData) {
+  const { ownerId } = await requirePermission("operar");
+  const productId = String(formData.get("productId") ?? "");
+  const marketplace = String(formData.get("marketplace") ?? "");
+  const itemId = String(formData.get("itemId") ?? "").trim() || null;
+  const back = (msg: string) => redirect(`/anuncios/${productId}?vinculo=${encodeURIComponent(msg)}#anuncios-loja`);
+  if (marketplace !== "mercadolivre" && marketplace !== "shopee") back("Loja inválida.");
+  const store: catalog.LinkableMarketplace = marketplace === "shopee" ? "shopee" : "mercadolivre";
+  try {
+    await catalog.setProductLink(ownerId, productId, store, itemId);
+  } catch (err) {
+    back((err as Error).message);
+  }
+  revalidatePath(`/anuncios/${productId}`);
+  back(itemId ? "Anúncio vinculado." : "Vínculo removido.");
+}

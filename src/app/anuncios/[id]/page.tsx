@@ -6,6 +6,7 @@ import {
   publishLojaIntegradaAction,
   resendPhotosAction,
   saveStockAction,
+  linkProductAction,
 } from "../actions";
 import { ImageUpload } from "../ImageUpload";
 import { Badge, Card, Notice, SectionTitle, buttonClass } from "@/components/ui";
@@ -41,9 +42,9 @@ export default async function ProductPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ ig?: string; li?: string; estoque?: string }>;
+  searchParams: Promise<{ ig?: string; li?: string; estoque?: string; vinculo?: string }>;
 }) {
-  const { ig, li, estoque } = await searchParams;
+  const { ig, li, estoque, vinculo } = await searchParams;
   const { ownerId } = await currentAccount();
   const { id } = await params;
   const product = await catalog.productOf(ownerId, id);
@@ -71,6 +72,10 @@ export default async function ProductPage({
   // o SKU é preenchido no próprio formulário de envio, então a mensagem só aparece se o campo não estiver lá
   const problems = sendProblems(sendInput).filter((m) => product.sku || !m.includes("SKU"));
   const hashtags = "#artesanal #ateliê #presente";
+  const [mlItems, shopeeItems] = await Promise.all([
+    catalog.linkableItems(ownerId, "mercadolivre"),
+    catalog.linkableItems(ownerId, "shopee"),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -223,6 +228,39 @@ export default async function ProductPage({
         <p className="text-xs text-muted">
           Com quantidade zero, a Loja Integrada deixa o produto indisponível (conforme a configuração de estoque esgotado).
         </p>
+      </Card>
+
+      {/* ANÚNCIOS NAS LOJAS */}
+      <Card id="anuncios-loja">
+        <SectionTitle
+          title="Anúncios nas lojas"
+          hint="Escolha o anúncio que corresponde a este produto em cada loja. Assim o estoque e os pedidos ficam ligados ao produto."
+        />
+        {vinculo && <Notice tone={vinculo.includes("não") || vinculo.includes("inválida") ? "critical" : "good"}>{vinculo}</Notice>}
+        {(
+          [
+            { key: "mercadolivre", label: "Mercado Livre", items: mlItems, current: product.ml_item_id },
+            { key: "shopee", label: "Shopee", items: shopeeItems, current: product.shopee_item_id },
+          ] as const
+        ).map((loja) => (
+          <form key={loja.key} action={linkProductAction} className="flex flex-wrap items-end gap-3 rounded-lg border border-line p-4">
+            <input type="hidden" name="productId" value={product.id} />
+            <input type="hidden" name="marketplace" value={loja.key} />
+            <label className="block min-w-64 flex-1 text-sm font-medium">
+              {loja.label}
+              <select name="itemId" defaultValue={loja.current ?? ""} className={inputClass}>
+                <option value="">Sem anúncio vinculado</option>
+                {loja.items.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.title} ({i.id})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className={buttonClass("secondary")}>Salvar vínculo</button>
+            {loja.items.length === 0 && <p className="w-full text-xs text-muted">Nenhum anúncio sincronizado nesta loja ainda.</p>}
+          </form>
+        ))}
       </Card>
 
       {/* PREÇO POR LOJA */}

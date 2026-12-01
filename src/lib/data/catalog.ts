@@ -15,6 +15,8 @@ export interface CatalogProduct {
   loja_integrada_id: number | null;
   stock_quantity: number;
   ativo: boolean;
+  ml_item_id: string | null;
+  shopee_item_id: string | null;
   created_at: string;
 }
 
@@ -121,4 +123,34 @@ export async function setProductsStock(ownerId: string, ids: string[], quantity:
 
 export async function setProductsActive(ownerId: string, ids: string[], ativo: boolean) {
   await query("update catalog_products set ativo = $3 where owner_id = $1 and id = any($2::uuid[])", [ownerId, ids, ativo]);
+}
+
+export type LinkableMarketplace = "mercadolivre" | "shopee";
+
+/** Anúncios já existentes nas lojas do dono (para vincular a um produto). */
+export function linkableItems(ownerId: string, marketplace: LinkableMarketplace) {
+  return query<{ id: string; title: string; price: number }>(
+    `select i.id, i.title, i.price from items i join ml_accounts a on a.id = i.account_id
+     where a.owner_id = $1 and a.marketplace = $2 and i.status <> 'closed' order by i.title limit 500`,
+    [ownerId, marketplace],
+  );
+}
+
+/** Vincula (ou desvincula, com itemId vazio) o produto a um anúncio do próprio dono. */
+export async function setProductLink(ownerId: string, productId: string, marketplace: LinkableMarketplace, itemId: string | null) {
+  const column = marketplace === "mercadolivre" ? "ml_item_id" : "shopee_item_id";
+  if (itemId) {
+    const owned = await one(
+      `select 1 from items i join ml_accounts a on a.id = i.account_id
+       where i.id = $1 and a.owner_id = $2 and a.marketplace = $3`,
+      [itemId, ownerId, marketplace],
+    );
+    if (!owned) throw new Error("Anúncio não encontrado nas suas lojas.");
+  }
+  const row = await one<{ id: string }>(`update catalog_products set ${column} = $3 where owner_id = $1 and id = $2 returning id`, [
+    ownerId,
+    productId,
+    itemId || null,
+  ]);
+  if (!row) throw new Error("Produto não encontrado");
 }
