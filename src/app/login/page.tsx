@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { signIn, signUp } from "../actions";
 import { Logo } from "@/components/Logo";
 import { safeNext } from "@/lib/next-path";
@@ -46,6 +47,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <button formAction={signIn} className="w-full rounded-md bg-accent px-3 py-2 font-medium text-white">
           Entrar
         </button>
+        <p className="text-center text-sm">
+          <Link href="/esqueci" className="text-accent">
+            Esqueci minha senha
+          </Link>
+        </p>
         <p className="text-xs text-muted">Para criar conta: pelo menos 12 caracteres, com letra, número e caractere especial.</p>
         <button formAction={signUp} className="w-full rounded-md border border-line px-3 py-2 text-sm text-ink-2">
           Criar conta

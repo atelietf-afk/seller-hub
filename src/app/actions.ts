@@ -31,6 +31,7 @@ import { safeNext } from "@/lib/next-path";
 import QRCode from "qrcode";
 import { isBackupCode, passwordProblem } from "@/lib/analytics/security";
 import { markPasswordChanged } from "@/lib/data/security";
+import { env } from "@/lib/env";
 import { createDailySummary } from "@/lib/summaries";
 import * as adsData from "@/lib/data/ads";
 import { parseBudget, parseRoas } from "@/lib/analytics/ad-changes";
@@ -627,4 +628,35 @@ export async function boostShopeeNowAction() {
   console.info("Impulsionamento manual", account.id, JSON.stringify(result));
   revalidatePath("/configuracoes");
   redirect(`/configuracoes?impulso=${result.boosted}&falhas=${result.failed.length}#impulso`);
+}
+
+/** Pede o link de redefinição. A resposta é sempre a mesma, para não revelar quais e-mails existem. */
+export async function requestResetAction(formData: FormData) {
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
+  try {
+    await auth.api.requestPasswordReset({ body: { email, redirectTo: `${env("BETTER_AUTH_URL").replace(/\/$/, "")}/redefinir` } });
+  } catch (err) {
+    console.error("Pedido de redefinição de senha falhou", err);
+  }
+  redirect("/esqueci?enviado=1");
+}
+
+/** Grava a nova senha com o token do e-mail. */
+export async function resetPasswordAction(formData: FormData) {
+  const token = String(formData.get("token") ?? "");
+  const newPassword = String(formData.get("newPassword") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
+  const back = (erro: string) => redirect(`/redefinir?token=${encodeURIComponent(token)}&erro=${encodeURIComponent(erro)}`);
+  if (newPassword !== confirm) back("A confirmação não bate com a nova senha.");
+  const problem = passwordProblem(newPassword);
+  if (problem) back(problem);
+  try {
+    await auth.api.resetPassword({ body: { newPassword, token } });
+  } catch (err) {
+    if (err instanceof APIError) back("Este link não é válido ou já venceu. Peça um novo.");
+    throw err;
+  }
+  redirect("/login?redefinido=1");
 }
